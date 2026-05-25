@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PortPulse — Weekly Demand Grid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0c0e10;
+    --bg2:       #13161a;
+    --bg3:       #1a1e24;
+    --border:    #252b33;
+    --border2:   #2e3640;
+    --text:      #e8ecf0;
+    --text2:     #8a95a3;
+    --text3:     #4f5a66;
+    --accent:    #00e5c3;
+    --accent2:   #005f51;
+    --green:     #22d3a5;
+    --green-bg:  rgba(34,211,165,.12);
+    --amber:     #f5a623;
+    --amber-bg:  rgba(245,166,35,.12);
+    --red:       #ff5252;
+    --red-bg:    rgba(255,82,82,.12);
+    --radius:    6px;
+    --mono: 'DM Mono', monospace;
+    --sans: 'Syne', sans-serif;
+    --panel-w: 360px;
+  }
+
+  html { font-size: 14px; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── LAYOUT ── */
+  .app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .topbar-logo {
+    font-family: var(--sans);
+    font-size: 1.1rem; font-weight: 800;
+    letter-spacing: .04em;
+    color: var(--accent);
+  }
+  .topbar-logo span { color: var(--text2); font-weight: 400; }
+  .topbar-tag {
+    font-size: .72rem; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--text3); padding: 4px 10px;
+    border: 1px solid var(--border2); border-radius: 20px;
+  }
+
+  .main-content {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── SIDEBAR / FILTERS ── */
+  .sidebar {
+    width: 220px; flex-shrink: 0;
+    padding: 20px 18px;
+    border-right: 1px solid var(--border);
+    background: var(--bg2);
+    display: flex; flex-direction: column; gap: 24px;
+  }
+  .sidebar-section h3 {
+    font-family: var(--sans); font-size: .7rem; font-weight: 700;
+    letter-spacing: .14em; text-transform: uppercase;
+    color: var(--text3); margin-bottom: 10px;
+  }
+  .filter-select {
+    width: 100%; padding: 7px 10px;
+    background: var(--bg3); border: 1px solid var(--border2);
+    color: var(--text); border-radius: var(--radius);
+    font-family: var(--mono); font-size: .82rem;
+    cursor: pointer; outline: none;
+    transition: border-color .15s;
+  }
+  .filter-select:focus { border-color: var(--accent); }
+
+  .checkbox-group { display: flex; flex-direction: column; gap: 8px; }
+  .checkbox-label {
+    display: flex; align-items: center; gap: 8px;
+    cursor: pointer; font-size: .82rem; color: var(--text2);
+    transition: color .15s;
+  }
+  .checkbox-label:hover { color: var(--text); }
+  .checkbox-label input { accent-color: var(--accent); cursor: pointer; }
+
+  .btn-reset {
+    margin-top: auto;
+    padding: 8px 12px;
+    background: transparent; border: 1px solid var(--border2);
+    color: var(--text2); border-radius: var(--radius);
+    font-family: var(--mono); font-size: .78rem;
+    cursor: pointer; transition: all .15s;
+    letter-spacing: .05em;
+  }
+  .btn-reset:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── GRID AREA ── */
+  .grid-area {
+    flex: 1; overflow: auto;
+    padding: 24px 20px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px;
+  }
+  .toolbar-stats {
+    font-size: .78rem; color: var(--text3);
+  }
+  .toolbar-stats span { color: var(--text2); }
+
+  .btn-add {
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 16px;
+    background: var(--accent); color: #000;
+    border: none; border-radius: var(--radius);
+    font-family: var(--mono); font-size: .82rem; font-weight: 500;
+    cursor: pointer; letter-spacing: .04em;
+    transition: opacity .15s, transform .1s;
+  }
+  .btn-add:hover { opacity: .88; transform: translateY(-1px); }
+  .btn-add:active { transform: translateY(0); }
+
+  /* ── TABLE ── */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg2);
+  }
+  table {
+    width: 100%; border-collapse: collapse;
+    font-size: .8rem;
+  }
+  thead tr { background: var(--bg3); }
+  th {
+    padding: 10px 10px;
+    text-align: left;
+    font-family: var(--sans); font-size: .67rem; font-weight: 700;
+    letter-spacing: .1em; text-transform: uppercase;
+    color: var(--text3);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    user-select: none;
+  }
+  th.sortable {
+    cursor: pointer; transition: color .15s;
+  }
+  th.sortable:hover { color: var(--text2); }
+  th.sort-active { color: var(--accent); }
+  .sort-indicator { margin-left: 4px; font-size: .75rem; }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    cursor: pointer; transition: background .12s;
+  }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--bg3); }
+  tbody tr.selected { background: rgba(0,229,195,.05); outline: 1px solid var(--accent2); outline-offset: -1px; }
+
+  td {
+    padding: 9px 10px;
+    white-space: nowrap; color: var(--text2);
+  }
+  td.item-name { color: var(--text); font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* demand cells */
+  .cell-green { background: var(--green-bg); color: var(--green); }
+  .cell-amber { background: var(--amber-bg); color: var(--amber); }
+  .cell-red   { background: var(--red-bg);   color: var(--red);   }
+  .cell-zero  { background: rgba(255,82,82,.06); color: var(--text3); }
+
+  /* status badge */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px; border-radius: 20px;
+    font-size: .68rem; font-weight: 500; letter-spacing: .06em; text-transform: uppercase;
+  }
+  .badge-active       { background: rgba(34,211,165,.15); color: var(--green); }
+  .badge-paused       { background: rgba(245,166,35,.15); color: var(--amber); }
+  .badge-discontinued { background: rgba(255,82,82,.15);  color: var(--red);   }
+
+  /* summary row */
+  .summary-row td {
+    background: var(--bg3);
+    border-top: 2px solid var(--border2);
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .summary-label { color: var(--text2) !important; font-size: .7rem; }
+
+  /* ── DETAIL PANEL ── */
+  .panel-overlay {
+    position: fixed; inset: 0; z-index: 40;
+    background: rgba(0,0,0,.45);
+    animation: fadeIn .15s ease;
+  }
+  .panel {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: var(--panel-w);
+    background: var(--bg2);
+    border-left: 1px solid var(--border2);
+    overflow-y: auto;
+    display: flex; flex-direction: column;
+    animation: slideIn .2s ease;
+    z-index: 41;
+  }
+  @keyframes fadeIn { from { opacity:0 } to { opacity:1 } }
+  @keyframes slideIn { from { transform: translateX(40px); opacity:0 } to { transform:none; opacity:1 } }
+
+  .panel-header {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--bg2); z-index: 1;
+  }
+  .panel-title { font-family: var(--sans); font-size: 1rem; font-weight: 700; }
+  .panel-sub { font-size: .72rem; color: var(--text3); margin-top: 2px; }
+  .btn-close {
+    background: transparent; border: none; color: var(--text3);
+    font-size: 1.2rem; cursor: pointer; line-height: 1;
+    transition: color .12s; padding: 2px 4px;
+    margin-top: -2px;
+  }
+  .btn-close:hover { color: var(--text); }
+
+  .panel-body { padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+
+  .panel-stat-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  .stat-card {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px 14px;
+  }
+  .stat-label { font-size: .68rem; color: var(--text3); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+  .stat-value { font-size: 1.1rem; color: var(--text); font-weight: 500; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.amber { color: var(--amber); }
+  .stat-value.red   { color: var(--red);   }
+
+  .panel-section-title {
+    font-family: var(--sans); font-size: .68rem; font-weight: 700;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--text3); margin-bottom: 10px;
+  }
+
+  /* sparkline */
+  .sparkline-wrap { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .sparkline-bars {
+    display: flex; align-items: flex-end; gap: 5px;
+    height: 60px; position: relative;
+  }
+  .spark-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .spark-bar {
+    width: 100%; border-radius: 2px 2px 0 0;
+    transition: opacity .15s;
+  }
+  .spark-bar:hover { opacity: .8; }
+  .spark-label { font-size: .6rem; color: var(--text3); }
+  .target-line {
+    position: absolute; left: 0; right: 0;
+    border-top: 1px dashed var(--accent);
+    opacity: .5; pointer-events: none;
+  }
+
+  /* demand table in panel */
+  .demand-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  }
+  .demand-cell {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 4px; padding: 6px 8px; text-align: center;
+    font-size: .78rem;
+  }
+  .demand-cell-label { font-size: .6rem; color: var(--text3); display: block; margin-bottom: 1px; }
+
+  /* ── MODAL (Add Item) ── */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(0,0,0,.6);
+    display: flex; align-items: center; justify-content: center;
+    animation: fadeIn .15s ease;
+    padding: 20px;
+  }
+  .modal {
+    background: var(--bg2); border: 1px solid var(--border2);
+    border-radius: 10px; width: 100%; max-width: 540px;
+    max-height: 90vh; overflow-y: auto;
+    animation: slideUp .2s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(20px); opacity:0 } to { transform:none; opacity:1 } }
+
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-header h2 { font-family: var(--sans); font-size: .95rem; font-weight: 700; }
+  .modal-body { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-footer {
+    padding: 16px 22px;
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: flex-end; gap: 10px;
+  }
+
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-field { display: flex; flex-direction: column; gap: 5px; }
+  .form-field label { font-size: .7rem; color: var(--text3); letter-spacing: .06em; text-transform: uppercase; }
+  .form-input, .form-select {
+    padding: 8px 10px;
+    background: var(--bg3); border: 1px solid var(--border2);
+    color: var(--text); border-radius: var(--radius);
+    font-family: var(--mono); font-size: .82rem;
+    outline: none; transition: border-color .15s;
+    width: 100%;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); }
+  .form-input.error, .form-select.error { border-color: var(--red); }
+  .field-error { font-size: .68rem; color: var(--red); margin-top: 2px; }
+
+  .demand-inputs-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+
+  .btn-cancel {
+    padding: 8px 16px;
+    background: transparent; border: 1px solid var(--border2);
+    color: var(--text2); border-radius: var(--radius);
+    font-family: var(--mono); font-size: .82rem;
+    cursor: pointer; transition: all .15s;
+  }
+  .btn-cancel:hover { border-color: var(--text2); color: var(--text); }
+  .btn-submit {
+    padding: 8px 20px;
+    background: var(--accent); color: #000;
+    border: none; border-radius: var(--radius);
+    font-family: var(--mono); font-size: .82rem; font-weight: 500;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .btn-submit:hover { opacity: .88; }
+
+  /* empty state */
+  .empty-state {
+    text-align: center; padding: 60px 20px; color: var(--text3); font-size: .85rem;
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ── INITIAL DATA ──────────────────────────────────────────────────────────────
+const SEED_DATA = [
+  { id:1,  category:"Electronics", region:"North", item:"Display Panels",  weekly_demand:[120,135,98,150,160,142,130,155], target:140, status:"active" },
+  { id:2,  category:"Textiles",    region:"South", item:"Woven Fabric",     weekly_demand:[80,75,90,85,70,88,92,78],        target:85,  status:"active" },
+  { id:3,  category:"Chemicals",   region:"East",  item:"Solvent A",        weekly_demand:[40,38,0,42,45,0,39,41],          target:40,  status:"paused" },
+  { id:4,  category:"Furniture",   region:"West",  item:"Chair Frames",     weekly_demand:[200,195,210,190,205,215,200,198],target:200, status:"active" },
+  { id:5,  category:"Pharma",      region:"North", item:"Base Compound X",  weekly_demand:[55,60,58,62,57,61,59,63],        target:60,  status:"active" },
+  { id:6,  category:"Electronics", region:"South", item:"Sensor Modules",   weekly_demand:[300,310,290,320,315,300,325,310],target:310, status:"active" },
+  { id:7,  category:"Textiles",    region:"West",  item:"Knit Rolls",       weekly_demand:[65,0,0,70,68,0,72,66],           target:68,  status:"paused" },
+  { id:8,  category:"Chemicals",   region:"North", item:"Reagent B",        weekly_demand:[22,25,23,0,0,0,0,0],             target:22,  status:"discontinued" },
+  { id:9,  category:"Furniture",   region:"East",  item:"Table Tops",       weekly_demand:[88,92,90,95,89,93,91,94],        target:90,  status:"active" },
+  { id:10, category:"Pharma",      region:"South", item:"Tablet Binder",    weekly_demand:[110,108,115,112,109,114,111,113],target:112, status:"active" },
+];
+
+const CATEGORIES = ["Electronics","Textiles","Chemicals","Furniture","Pharma"];
+const REGIONS    = ["North","South","East","West"];
+const STATUSES   = ["active","paused","discontinued"];
+const WEEKS      = ["W1","W2","W3","W4","W5","W6","W7","W8"];
+
+function load() {
+  try { const s = localStorage.getItem("portpulse_items"); return s ? JSON.parse(s) : SEED_DATA; }
+  catch { return SEED_DATA; }
+}
+function save(items) {
+  try { localStorage.setItem("portpulse_items", JSON.stringify(items)); } catch {}
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function cellClass(val, target) {
+  if (val === 0) return "cell-zero";
+  const pct = val / target;
+  if (pct >= 0.9) return "cell-green";
+  if (pct >= 0.5) return "cell-amber";
+  return "cell-red";
+}
+
+function avg(arr) { return arr.reduce((a,b)=>a+b,0)/arr.length; }
+function total(arr) { return arr.reduce((a,b)=>a+b,0); }
+function zeroWeeks(arr) { return arr.filter(v=>v===0).length; }
+
+function overallStatus(item) {
+  const a = avg(item.weekly_demand);
+  const pct = a / item.target;
+  if (pct >= 0.9) return { label:"On Target",    cls:"green" };
+  if (pct >= 0.5) return { label:"Below Target", cls:"amber" };
+  return                 { label:"At Risk",       cls:"red"   };
+}
+
+// ── SPARKLINE ─────────────────────────────────────────────────────────────────
+function Sparkline({ item }) {
+  const vals = item.weekly_demand;
+  const max  = Math.max(...vals, item.target);
+  const targetH = max > 0 ? (item.target / max) * 60 : 0;
+  return (
+    <div className="sparkline-wrap">
+      <div className="panel-section-title">Demand Trend</div>
+      <div className="sparkline-bars">
+        <div className="target-line" style={{ bottom: targetH }} />
+        {vals.map((v,i) => {
+          const h = max > 0 ? Math.max((v/max)*60, v===0?0:3) : 0;
+          const cls = v===0 ? "cell-zero" : cellClass(v, item.target);
+          const color = v===0 ? "#2e3640" :
+            cls==="cell-green" ? "#22d3a5" :
+            cls==="cell-amber" ? "#f5a623" : "#ff5252";
+          return (
+            <div className="spark-bar-wrap" key={i}>
+              <div className="spark-bar" style={{ height: h, background: color, minHeight: v>0?3:0 }} title={`${WEEKS[i]}: ${v}`} />
+              <span className="spark-label">{WEEKS[i]}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── DETAIL PANEL ──────────────────────────────────────────────────────────────
+function DetailPanel({ item, onClose }) {
+  const st = overallStatus(item);
+  const a  = avg(item.weekly_demand).toFixed(1);
+  const z  = zeroWeeks(item.weekly_demand);
+
+  useEffect(() => {
+    const h = e => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose]);
+
+  return (
+    <>
+      <div className="panel-overlay" onClick={onClose} />
+      <aside className="panel" role="dialog" aria-label="Item details">
+        <div className="panel-header">
+          <div>
+            <div className="panel-title">{item.item}</div>
+            <div className="panel-sub">{item.category} · {item.region}</div>
+          </div>
+          <button className="btn-close" onClick={onClose} aria-label="Close panel">✕</button>
+        </div>
+        <div className="panel-body">
+          <div className="panel-stat-grid">
+            <div className="stat-card">
+              <div className="stat-label">Overall Status</div>
+              <div className={`stat-value ${st.cls}`}>{st.label}</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Avg Weekly</div>
+              <div className="stat-value">{a}</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Target</div>
+              <div className="stat-value">{item.target}</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Zero Weeks</div>
+              <div className={`stat-value ${z>0?"red":""}`}>{z}</div>
+            </div>
+          </div>
+
+          <Sparkline item={item} />
+
+          <div>
+            <div className="panel-section-title">Weekly Breakdown</div>
+            <div className="demand-row">
+              {item.weekly_demand.map((v,i) => (
+                <div className={`demand-cell ${cellClass(v, item.target)}`} key={i}>
+                  <span className="demand-cell-label">{WEEKS[i]}</span>
+                  {v}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+// ── VALIDATION ────────────────────────────────────────────────────────────────
+function validate(form) {
+  const errs = {};
+  if (!form.item.trim()) errs.item = "Item name is required";
+  const t = parseInt(form.target);
+  if (!form.target || isNaN(t) || t <= 0) errs.target = "Must be a positive integer";
+  form.weekly_demand.forEach((v,i) => {
+    const n = parseInt(v);
+    if (v === "" || isNaN(n) || n < 0) errs[`w${i}`] = "≥ 0";
+  });
+  return errs;
+}
+
+// ── ADD ITEM MODAL ─────────────────────────────────────────────────────────────
+function AddModal({ onClose, onAdd }) {
+  const [form, setForm] = useState({
+    item:"", category:"Electronics", region:"North",
+    target:"", status:"active",
+    weekly_demand:["","","","","","","",""]
+  });
+  const [errs, setErrs] = useState({});
+
+  useEffect(() => {
+    const h = e => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [onClose]);
+
+  const set = (k,v) => setForm(f => ({ ...f, [k]:v }));
+  const setW = (i,v) => setForm(f => {
+    const d = [...f.weekly_demand]; d[i]=v; return { ...f, weekly_demand:d };
+  });
+
+  const handleSubmit = () => {
+    const e = validate(form);
+    if (Object.keys(e).length) { setErrs(e); return; }
+    onAdd({
+      item: form.item.trim(),
+      category: form.category,
+      region: form.region,
+      target: parseInt(form.target),
+      status: form.status,
+      weekly_demand: form.weekly_demand.map(Number),
+    });
+    onClose();
+  };
+
+  return (
+    <div className="modal-overlay" onClick={e => e.target===e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-label="Add new item">
+        <div className="modal-header">
+          <h2>Add New Item</h2>
+          <button className="btn-close" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <div className="modal-body">
+          <div className="form-field">
+            <label>Item Name</label>
+            <input className={`form-input${errs.item?" error":""}`} value={form.item}
+              onChange={e=>set("item",e.target.value)} placeholder="e.g. Circuit Boards" />
+            {errs.item && <span className="field-error">{errs.item}</span>}
+          </div>
+          <div className="form-row">
+            <div className="form-field">
+              <label>Category</label>
+              <select className="form-select" value={form.category} onChange={e=>set("category",e.target.value)}>
+                {CATEGORIES.map(c=><option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="form-field">
+              <label>Region</label>
+              <select className="form-select" value={form.region} onChange={e=>set("region",e.target.value)}>
+                {REGIONS.map(r=><option key={r}>{r}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="form-field">
+              <label>Target</label>
+              <input className={`form-input${errs.target?" error":""}`} type="number" min="1"
+                value={form.target} onChange={e=>set("target",e.target.value)} placeholder="e.g. 100" />
+              {errs.target && <span className="field-error">{errs.target}</span>}
+            </div>
+            <div className="form-field">
+              <label>Status</label>
+              <select className="form-select" value={form.status} onChange={e=>set("status",e.target.value)}>
+                {STATUSES.map(s=><option key={s}>{s}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <div className="form-field" style={{marginBottom:8}}>
+              <label>Weekly Demand (W1–W8)</label>
+            </div>
+            <div className="demand-inputs-grid">
+              {form.weekly_demand.map((v,i)=>(
+                <div className="form-field" key={i}>
+                  <label>{WEEKS[i]}</label>
+                  <input className={`form-input${errs[`w${i}`]?" error":""}`}
+                    type="number" min="0" value={v}
+                    onChange={e=>setW(i,e.target.value)}
+                    placeholder="0" />
+                </div>
+              ))}
+            </div>
+            {Object.keys(errs).some(k=>k.startsWith("w")) &&
+              <span className="field-error" style={{marginTop:4,display:"block"}}>All weekly values must be non-negative integers</span>
+            }
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button className="btn-cancel" onClick={onClose}>Cancel</button>
+          <button className="btn-submit" onClick={handleSubmit}>Add Item</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── MAIN APP ──────────────────────────────────────────────────────────────────
+function App() {
+  const [items,     setItems]     = useState(() => load());
+  const [catFilter, setCatFilter] = useState("All");
+  const [statuses,  setStatuses]  = useState({ active:true, paused:true, discontinued:true });
+  const [sort,      setSort]      = useState({ col:null, dir:"asc" });
+  const [selected,  setSelected]  = useState(null);
+  const [showAdd,   setShowAdd]   = useState(false);
+
+  useEffect(() => save(items), [items]);
+
+  const toggleStatus = s => setStatuses(p => ({ ...p, [s]: !p[s] }));
+
+  const resetFilters = () => {
+    setCatFilter("All");
+    setStatuses({ active:true, paused:true, discontinued:true });
+    setSort({ col:null, dir:"asc" });
+  };
+
+  // filter
+  let visible = items.filter(it => {
+    if (catFilter !== "All" && it.category !== catFilter) return false;
+    if (!statuses[it.status]) return false;
+    return true;
+  });
+
+  // sort
+  if (sort.col !== null) {
+    visible = [...visible].sort((a,b) => {
+      const va = a.weekly_demand[sort.col];
+      const vb = b.weekly_demand[sort.col];
+      return sort.dir === "asc" ? va-vb : vb-va;
+    });
+  }
+
+  const handleSort = col => {
+    setSort(s => s.col===col
+      ? { col, dir: s.dir==="asc"?"desc":"asc" }
+      : { col, dir: "asc" }
+    );
+  };
+
+  const addItem = newItem => {
+    const next = { ...newItem, id: Date.now() };
+    setItems(prev => [...prev, next]);
+  };
+
+  // summary row
+  const colTotals = WEEKS.map((_,wi) => visible.reduce((s,it) => s+it.weekly_demand[wi], 0));
+  const grandTotal = colTotals.reduce((a,b)=>a+b,0);
+
+  const selectedItem = selected ? items.find(it => it.id===selected) : null;
+
+  return (
+    <div className="app-shell">
+      {/* TOPBAR */}
+      <header className="topbar">
+        <div className="topbar-logo">PortPulse <span>/ Demand Grid</span></div>
+        <div className="topbar-tag">Intern Eval · May 2026</div>
+      </header>
+
+      <div className="main-content">
+        {/* SIDEBAR */}
+        <nav className="sidebar">
+          <div className="sidebar-section">
+            <h3>Category</h3>
+            <select className="filter-select" value={catFilter} onChange={e=>setCatFilter(e.target.value)}>
+              <option>All</option>
+              {CATEGORIES.map(c=><option key={c}>{c}</option>)}
+            </select>
+          </div>
+          <div className="sidebar-section">
+            <h3>Status</h3>
+            <div className="checkbox-group">
+              {STATUSES.map(s=>(
+                <label className="checkbox-label" key={s}>
+                  <input type="checkbox" checked={statuses[s]} onChange={()=>toggleStatus(s)} />
+                  {s.charAt(0).toUpperCase()+s.slice(1)}
+                </label>
+              ))}
+            </div>
+          </div>
+          <button className="btn-reset" onClick={resetFilters}>↺ Reset Filters</button>
+        </nav>
+
+        {/* GRID */}
+        <main className="grid-area">
+          <div className="toolbar">
+            <div className="toolbar-stats">
+              Showing <span>{visible.length}</span> of <span>{items.length}</span> items
+            </div>
+            <button className="btn-add" onClick={()=>setShowAdd(true)}>
+              + Add Item
+            </button>
+          </div>
+
+          <div className="table-wrap">
+            {visible.length === 0
+              ? <div className="empty-state">No items match the current filters.</div>
+              : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th>Category</th>
+                      <th>Region</th>
+                      <th>Status</th>
+                      {WEEKS.map((w,i)=>(
+                        <th key={w} className={`sortable num${sort.col===i?" sort-active":""}`}
+                            onClick={()=>handleSort(i)}>
+                          {w}
+                          <span className="sort-indicator">
+                            {sort.col===i ? (sort.dir==="asc"?"▲":"▼") : "⇅"}
+                          </span>
+                        </th>
+                      ))}
+                      <th className="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map(it=>(
+                      <tr key={it.id}
+                          className={selected===it.id?"selected":""}
+                          onClick={()=>setSelected(it.id===selected?null:it.id)}>
+                        <td className="item-name">{it.item}</td>
+                        <td>{it.category}</td>
+                        <td>{it.region}</td>
+                        <td>
+                          <span className={`badge badge-${it.status}`}>{it.status}</span>
+                        </td>
+                        {it.weekly_demand.map((v,wi)=>(
+                          <td key={wi} className={`num ${cellClass(v,it.target)}`}>{v}</td>
+                        ))}
+                        <td className="num">{total(it.weekly_demand)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="summary-row">
+                      <td className="summary-label">Σ Summary</td>
+                      <td colSpan={3}></td>
+                      {colTotals.map((t,i)=><td key={i} className="num">{t}</td>)}
+                      <td className="num">{grandTotal}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              )
+            }
+          </div>
+        </main>
+      </div>
+
+      {/* DETAIL PANEL */}
+      {selectedItem && (
+        <DetailPanel item={selectedItem} onClose={()=>setSelected(null)} />
+      )}
+
+      {/* ADD MODAL */}
+      {showAdd && (
+        <AddModal onClose={()=>setShowAdd(false)} onAdd={addItem} />
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
